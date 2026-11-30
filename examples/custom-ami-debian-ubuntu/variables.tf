@@ -30,7 +30,7 @@ variable "buildkite_queue" {
 variable "agent_endpoint" {
   description = "Buildkite Agent API endpoint."
   type        = string
-  default     = "https://agent.buildkite.com/v3"
+  default     = "https://agent-edge.buildkite.com/v3"
 }
 
 variable "agents_per_instance" {

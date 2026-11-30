@@ -15,7 +15,7 @@ This example provides:
 
 - Existing VPC with at least 2 subnets in different availability zones
 - Security groups configured for outbound HTTPS access to:
-  - Buildkite API (`agent.buildkite.com:443`)
+  - Buildkite Agent API (`agent-edge.buildkite.com:443`)
   - AWS services (S3, SSM, ECR, CloudWatch on port 443)
   - Docker registries (Docker Hub, ECR) for container builds
 - NAT Gateway or VPC endpoints configured for private subnet internet access
