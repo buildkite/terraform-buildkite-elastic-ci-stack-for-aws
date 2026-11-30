@@ -76,7 +76,7 @@ variable "buildkite_queue" {
 variable "agent_endpoint" {
   description = "API endpoint URL for Buildkite agent communication. Most customers shouldn't need to change this unless using a custom endpoint agreed with the Buildkite team."
   type        = string
-  default     = "https://agent.buildkite.com/v3"
+  default     = "https://agent-edge.buildkite.com/v3"
 }
 
 variable "buildkite_agent_tags" {
