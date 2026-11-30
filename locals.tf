@@ -76,7 +76,7 @@ locals {
     eu-west-3                    = { linuxamd64 = "ami-02c02adf499fd064a", linuxarm64 = "ami-0cd5aa9f97e179325", windows = "ami-0f1495cf506e6b26e", ubuntu2404amd64 = "ami-04561e14460b29790", ubuntu2404arm64 = "ami-0e2bfd9ab0940b9bc", windows2025 = "ami-036ace406283372ad" }
     eu-north-1                   = { linuxamd64 = "ami-03bd4685295564bad", linuxarm64 = "ami-02ebf79cae9d3c4f4", windows = "ami-064c00f3315756929", ubuntu2404amd64 = "ami-0f19b86da69f10f99", ubuntu2404arm64 = "ami-0f2454bf41feff0f1", windows2025 = "ami-0873636dda4d24d10" }
     sa-east-1                    = { linuxamd64 = "ami-07841fa6366acd92a", linuxarm64 = "ami-0e45047a908548a8e", windows = "ami-08f6c99aa375afb25", ubuntu2404amd64 = "ami-090b21e657897c493", ubuntu2404arm64 = "ami-0f391c35dc9383a65", windows2025 = "ami-0404f03434af60dae" }
-    cloudformation_stack_version = "v7.15.0"
+    cloudformation_stack_version = "v7.16.0"
   }
 
   # Region-specific Lambda deployment bucket
