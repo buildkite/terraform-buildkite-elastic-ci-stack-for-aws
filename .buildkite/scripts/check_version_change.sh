@@ -44,7 +44,7 @@ steps:
       - aws-ssm#v1.1.0:
           parameters:
             GITHUB_TOKEN: /pipelines/buildkite/terraform-buildkite-elastic-ci-stack-for-aws-release/GITHUB_TOKEN
-      - docker#v5.14.0:
+      - docker#v5.15.0:
           image: hashicorp/terraform:1.17
           workdir: "/workdir"
           entrypoint: "/bin/sh"
