@@ -5,7 +5,7 @@ steps:
         command: ".buildkite/scripts/format-check.sh"
         if_changed: "**.tf"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "hashicorp/terraform:1.17"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
@@ -19,7 +19,7 @@ steps:
           - "tests/**"
           - ".buildkite/scripts/validate.sh"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "hashicorp/terraform:1.17"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
@@ -30,7 +30,7 @@ steps:
           - "*.tf"
           - ".tflint.hcl"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "ghcr.io/terraform-linters/tflint:latest"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
@@ -39,7 +39,7 @@ steps:
         command: ".buildkite/scripts/tfsec.sh"
         if_changed: "*.tf"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "aquasec/tfsec:latest"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
@@ -54,7 +54,7 @@ steps:
           - ".buildkite/scripts/docs-check.sh"
           - ".buildkite/pipeline.yml"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "quay.io/terraform-docs/terraform-docs:0.24.0-amd64"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
@@ -65,7 +65,7 @@ steps:
         command: ".buildkite/scripts/examples-format-check.sh"
         if_changed: "examples/**"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "hashicorp/terraform:1.17"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
@@ -74,7 +74,7 @@ steps:
         command: ".buildkite/scripts/examples-validate.sh"
         if_changed: "examples/**"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "hashicorp/terraform:1.17"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
@@ -83,7 +83,7 @@ steps:
         command: ".buildkite/scripts/examples-tflint.sh"
         if_changed: "examples/**"
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "ghcr.io/terraform-linters/tflint:latest"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
