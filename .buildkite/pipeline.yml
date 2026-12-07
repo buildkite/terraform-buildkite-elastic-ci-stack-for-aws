@@ -3,10 +3,12 @@ steps:
     steps:
       - label: ":terraform: Format Check"
         command: ".buildkite/scripts/format-check.sh"
-        if_changed: "**.tf"
+        if_changed:
+          - "**.tf"
+          - ".buildkite/**"
         plugins:
           - docker#v5.15.0:
-              image: "hashicorp/terraform:1.17"
+              image: "hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
 
@@ -17,10 +19,10 @@ steps:
           - "*.tfvars"
           - "scripts/*"
           - "tests/**"
-          - ".buildkite/scripts/validate.sh"
+          - ".buildkite/**"
         plugins:
           - docker#v5.15.0:
-              image: "hashicorp/terraform:1.17"
+              image: "hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
 
@@ -50,7 +52,7 @@ steps:
           - "*.tf"
           - "README.md"
           - ".terraform-docs.yml"
-          - ".terraform.lock.hcl"
+          - ".buildkite/terraform.lock.hcl"
           - ".buildkite/scripts/docs-check.sh"
           - ".buildkite/pipeline.yml"
         plugins:
@@ -63,25 +65,37 @@ steps:
     steps:
       - label: ":terraform: Format Check Examples"
         command: ".buildkite/scripts/examples-format-check.sh"
-        if_changed: "examples/**"
+        if_changed:
+          - "examples/**"
+          - "*.tf"
+          - "scripts/**"
+          - ".buildkite/**"
         plugins:
           - docker#v5.15.0:
-              image: "hashicorp/terraform:1.17"
+              image: "hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
 
       - label: ":terraform: Validate Examples"
         command: ".buildkite/scripts/examples-validate.sh"
-        if_changed: "examples/**"
+        if_changed:
+          - "examples/**"
+          - "*.tf"
+          - "scripts/**"
+          - ".buildkite/**"
         plugins:
           - docker#v5.15.0:
-              image: "hashicorp/terraform:1.17"
+              image: "hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475"
               workdir: "/workdir"
               entrypoint: "/bin/sh"
 
       - label: ":lint-roller: TFLint Examples"
         command: ".buildkite/scripts/examples-tflint.sh"
-        if_changed: "examples/**"
+        if_changed:
+          - "examples/**"
+          - "*.tf"
+          - "scripts/**"
+          - ".buildkite/**"
         plugins:
           - docker#v5.15.0:
               image: "ghcr.io/terraform-linters/tflint:latest"

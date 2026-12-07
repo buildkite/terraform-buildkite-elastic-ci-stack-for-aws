@@ -1,8 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 
+REPO_ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
+
+cd "$REPO_ROOT"
+
 echo "Initializing Terraform..."
-terraform init -backend=false
+cp "$REPO_ROOT/.buildkite/terraform.lock.hcl" .terraform.lock.hcl
+terraform init -lockfile=readonly -input=false -backend=false
 
 echo "Validating Terraform configuration..."
 terraform validate

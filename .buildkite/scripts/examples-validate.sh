@@ -1,6 +1,8 @@
 #!/bin/sh
 set -euo pipefail
 
+REPO_ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
+
 echo "--- Running terraform validate on all examples"
 
 EXAMPLES="basic complete custom-ami-debian-ubuntu existing-vpc scheduled-scaling spot-instances"
@@ -8,14 +10,15 @@ EXIT_CODE=0
 
 for example in $EXAMPLES; do
   echo "+++ Validating example: ${example}"
-  cd "examples/${example}"
+  cd "$REPO_ROOT/examples/${example}"
 
   echo "Running terraform init..."
-  if ! terraform init -backend=false; then
+  cp "$REPO_ROOT/.buildkite/terraform.lock.hcl" .terraform.lock.hcl
+  if ! terraform init -lockfile=readonly -input=false -backend=false; then
     echo "^^^ +++"
     echo "❌ Terraform init failed for ${example}"
     EXIT_CODE=1
-    cd ../..
+    cd "$REPO_ROOT"
     continue
   fi
 
@@ -28,7 +31,7 @@ for example in $EXAMPLES; do
     echo "✅ Example ${example} validated successfully"
   fi
 
-  cd ../..
+  cd "$REPO_ROOT"
 done
 
 if [ $EXIT_CODE -ne 0 ]; then

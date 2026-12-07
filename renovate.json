@@ -13,6 +13,18 @@
       "matchDatasources": ["terraform-module"],
       "groupName": "terraform modules",
       "rangeStrategy": "replace"
+    },
+    {
+      "description": "Freeze the incident-target Terraform image until a replacement tag and digest have been reviewed.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["hashicorp/terraform"],
+      "enabled": false
+    },
+    {
+      "description": "Freeze the incident-target providers until replacement releases and checksums have been reviewed.",
+      "matchDatasources": ["terraform-provider"],
+      "matchPackageNames": ["hashicorp/aws", "hashicorp/archive", "hashicorp/random"],
+      "enabled": false
     }
   ],
   "customManagers": [
@@ -49,7 +61,7 @@
         "^\\.buildkite/scripts/check_version_change\\.sh$"
       ],
       "matchStrings": [
-        "hashicorp/terraform:(?<currentValue>\\d+\\.\\d+)"
+        "hashicorp/terraform:(?<currentValue>\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[a-f0-9]{64})[\"\\s]"
       ],
       "datasourceTemplate": "docker",
       "depNameTemplate": "hashicorp/terraform",
