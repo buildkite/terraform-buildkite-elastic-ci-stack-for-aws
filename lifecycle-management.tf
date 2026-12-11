@@ -12,6 +12,13 @@ resource "aws_lambda_function" "az_rebalancing_suspender" {
   filename         = data.archive_file.az_rebalancing_suspender.output_path
   source_code_hash = data.archive_file.az_rebalancing_suspender.output_base64sha256
 
+  environment {
+    variables = {
+      # The Lambda runtime's OpenSSL configuration offers only classical key exchange; an empty one restores OpenSSL's hybrid X25519MLKEM768 default.
+      OPENSSL_CONF = "/dev/null"
+    }
+  }
+
   tags = local.common_tags
 }
 
