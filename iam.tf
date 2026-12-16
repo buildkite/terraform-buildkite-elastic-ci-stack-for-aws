@@ -262,11 +262,7 @@ resource "aws_iam_role_policy" "ecr_pullthrough_policy" {
         Action = [
           "ecr:CreateRepository",
           "ecr:BatchImportUpstreamImage",
-          "ecr:GetImageCopyStatus",
-          "ecr:InitiateLayerUpload",
-          "ecr:UploadLayerPart",
-          "ecr:CompleteLayerUpload",
-          "ecr:PutImage"
+          "ecr:GetImageCopyStatus"
         ]
         Resource = "*"
       }
