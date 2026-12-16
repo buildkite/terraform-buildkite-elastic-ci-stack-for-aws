@@ -131,3 +131,45 @@ run "allows_managed_policies_key_matching_list_arn" {
     error_message = "A managed_policies entry keyed by its own ARN should merge with the matching managed_policy_arns entry."
   }
 }
+
+run "readonly_pullthrough_adds_cache_access_without_push" {
+  command = plan
+
+  variables {
+    buildkite_agent_token = "test-token"
+    ecr_access_policy     = "readonly-pullthrough"
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.instance_ecr_policy[0].policy_arn == "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+    error_message = "Read-only pull-through should retain the ECR read-only managed policy."
+  }
+
+  assert {
+    condition = toset(flatten(jsondecode(aws_iam_role_policy.ecr_pullthrough_policy[0].policy).Statement[*].Action)) == toset([
+      "ecr:CreateRepository",
+      "ecr:BatchImportUpstreamImage",
+      "ecr:GetImageCopyStatus",
+    ])
+    error_message = "The inline policy should grant only cache actions, without image push permissions."
+  }
+}
+
+run "poweruser_pullthrough_retains_push_access" {
+  command = plan
+
+  variables {
+    buildkite_agent_token = "test-token"
+    ecr_access_policy     = "poweruser-pullthrough"
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.instance_ecr_policy[0].policy_arn == "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser"
+    error_message = "Power user pull-through should retain push access through the ECR PowerUser managed policy."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.ecr_pullthrough_policy) == 1
+    error_message = "Power user pull-through should retain the ECR pull-through cache policy."
+  }
+}
