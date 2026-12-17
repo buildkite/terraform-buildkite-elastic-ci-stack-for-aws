@@ -153,6 +153,11 @@ run "readonly_pullthrough_adds_cache_access_without_push" {
     ])
     error_message = "The inline policy should grant only cache actions, without image push permissions."
   }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.ecr_pullthrough_policy[0].policy).Statement[0].Resource == "*"
+    error_message = "Omitting prefixes must preserve the existing wildcard resource."
+  }
 }
 
 run "poweruser_pullthrough_retains_push_access" {
@@ -169,7 +174,102 @@ run "poweruser_pullthrough_retains_push_access" {
   }
 
   assert {
-    condition     = length(aws_iam_role_policy.ecr_pullthrough_policy) == 1
-    error_message = "Power user pull-through should retain the ECR pull-through cache policy."
+    condition     = jsondecode(aws_iam_role_policy.ecr_pullthrough_policy[0].policy).Statement[0].Resource == "*"
+    error_message = "Power user pull-through should retain the wildcard cache policy by default."
   }
+}
+
+run "readonly_pullthrough_limits_cache_to_one_namespace" {
+  command = plan
+
+  variables {
+    buildkite_agent_token               = "test-token"
+    ecr_access_policy                   = "readonly-pullthrough"
+    ecr_pullthrough_repository_prefixes = ["docker-hub"]
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.ecr_pullthrough_policy[0].policy).Statement[0].Resource == [
+      "arn:aws:ecr:us-east-1:123456789012:repository/docker-hub/*",
+    ]
+    error_message = "The cache grant must exclude sibling namespaces such as docker-hub-private."
+  }
+}
+
+run "poweruser_pullthrough_limits_cache_to_multiple_namespaces" {
+  command = plan
+
+  variables {
+    buildkite_agent_token               = "test-token"
+    ecr_access_policy                   = "poweruser-pullthrough"
+    ecr_pullthrough_repository_prefixes = ["docker-hub", "public/ghcr"]
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_iam_role_policy.ecr_pullthrough_policy[0].policy).Statement[0].Resource) == toset([
+      "arn:aws:ecr:us-east-1:123456789012:repository/docker-hub/*",
+      "arn:aws:ecr:us-east-1:123456789012:repository/public/ghcr/*",
+    ])
+    error_message = "Only the configured namespaces should receive cache permissions."
+  }
+}
+
+run "custom_role_does_not_receive_cache_permissions" {
+  command = plan
+
+  variables {
+    buildkite_agent_token               = "test-token"
+    instance_role_arn                   = "arn:aws:iam::123456789012:role/custom"
+    ecr_access_policy                   = "readonly-pullthrough"
+    ecr_pullthrough_repository_prefixes = ["docker-hub"]
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.ecr_pullthrough_policy) == 0 && length(aws_iam_role_policy_attachment.instance_ecr_policy) == 0
+    error_message = "Configuring prefixes must not attach policies to a custom role."
+  }
+}
+
+run "rejects_empty_cache_prefix" {
+  command = plan
+
+  variables {
+    buildkite_agent_token               = "test-token"
+    ecr_pullthrough_repository_prefixes = ["docker-hub", ""]
+  }
+
+  expect_failures = [var.ecr_pullthrough_repository_prefixes]
+}
+
+run "rejects_wildcard_cache_prefix" {
+  command = plan
+
+  variables {
+    buildkite_agent_token               = "test-token"
+    ecr_pullthrough_repository_prefixes = ["public/*"]
+  }
+
+  expect_failures = [var.ecr_pullthrough_repository_prefixes]
+}
+
+run "accepts_longest_cache_namespace" {
+  command = plan
+
+  variables {
+    buildkite_agent_token               = "test-token"
+    ecr_access_policy                   = "readonly-pullthrough"
+    ecr_pullthrough_repository_prefixes = [format("%0254d", 0)]
+  }
+}
+
+run "rejects_cache_prefix_without_room_for_a_repository" {
+  command = plan
+
+  variables {
+    buildkite_agent_token               = "test-token"
+    ecr_access_policy                   = "readonly-pullthrough"
+    ecr_pullthrough_repository_prefixes = [format("%0255d", 0)]
+  }
+
+  expect_failures = [var.ecr_pullthrough_repository_prefixes]
 }

@@ -256,7 +256,7 @@ resource "aws_iam_role_policy" "ecr_pullthrough_policy" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = [merge(
       {
         Effect = "Allow"
         Action = [
@@ -265,8 +265,9 @@ resource "aws_iam_role_policy" "ecr_pullthrough_policy" {
           "ecr:GetImageCopyStatus"
         ]
         Resource = "*"
-      }
-    ]
+      },
+      length(local.ecr_pullthrough_repository_arns) > 0 ? { Resource = local.ecr_pullthrough_repository_arns } : {}
+    )]
   })
 }
 

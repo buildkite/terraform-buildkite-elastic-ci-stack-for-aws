@@ -123,6 +123,10 @@ locals {
   # Container registry access settings
   enable_ecr             = var.ecr_access_policy != "none"
   enable_ecr_pullthrough = contains(["readonly-pullthrough", "poweruser-pullthrough"], var.ecr_access_policy)
+  ecr_pullthrough_repository_arns = [
+    for prefix in distinct(var.ecr_pullthrough_repository_prefixes) :
+    "arn:${data.aws_partition.current.partition}:ecr:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:repository/${prefix}/*"
+  ]
 
   # Buildkite agent token and parameter store settings
   use_custom_token_path    = var.buildkite_agent_token_parameter_store_path != ""
