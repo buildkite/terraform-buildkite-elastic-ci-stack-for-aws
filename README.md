@@ -93,6 +93,8 @@ ecr_pullthrough_repository_prefixes = ["docker-hub", "public/ghcr"]
 
 For example, `docker-hub` matches `docker-hub/library/alpine` but excludes `docker-hub-private/library/alpine`. Include every namespace your builds need to populate. This setting only scopes the inline cache policy on the role the module creates. It doesn't restrict read or push access granted by AWS managed policies or change custom roles.
 
+IAM policy changes can take time to propagate after `terraform apply` completes. If you remove a prefix, agents may briefly retain permission to populate that namespace.
+
 ## Security
 
 This repository hasn't been reviewed by security researchers. Therefore, exercise caution and careful thought with what credentials you make available to your builds.
