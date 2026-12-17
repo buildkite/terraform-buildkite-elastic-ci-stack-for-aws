@@ -82,6 +82,17 @@ module "buildkite_stack" {
 
 If you move an ARN from `managed_policy_arns` into `managed_policies`, use the ARN as its key, such as `"arn:aws:iam::123456789012:policy/deploy" = aws_iam_policy.deploy.arn`. Terraform then keeps the existing attachment. Under any other key, Terraform detaches and re-attaches the policy, and the two steps can run in parallel, which can leave the policy detached.
 
+### Restricting ECR pull-through cache permissions
+
+For `readonly-pullthrough` and `poweruser-pullthrough`, omit `ecr_pullthrough_repository_prefixes` or set it to `[]` to keep the existing `Resource: "*"` policy. To limit cache permissions to specific namespaces in the stack's AWS account and Region, list the prefixes without wildcards or trailing slashes:
+
+```hcl
+ecr_access_policy                   = "readonly-pullthrough"
+ecr_pullthrough_repository_prefixes = ["docker-hub", "public/ghcr"]
+```
+
+For example, `docker-hub` matches `docker-hub/library/alpine` but excludes `docker-hub-private/library/alpine`. Include every namespace your builds need to populate. This setting only scopes the inline cache policy on the role the module creates. It doesn't restrict read or push access granted by AWS managed policies or change custom roles.
+
 ## Security
 
 This repository hasn't been reviewed by security researchers. Therefore, exercise caution and careful thought with what credentials you make available to your builds.
@@ -406,6 +417,7 @@ No modules.
 | <a name="input_docker_prune_until"></a> [docker\_prune\_until](#input\_docker\_prune\_until) | Retention period for Docker images and build cache during garbage collection. Docker will delete resources older than this threshold, keeping resources created within this timeframe. Accepts duration strings like '30m' (30 minutes), '4h' (4 hours), '1h30m' (1.5 hours), '7d' (7 days). Default 4h means resources older than 4 hours will be pruned. | `string` | `"4h"` | no |
 | <a name="input_ec2_log_retention_days"></a> [ec2\_log\_retention\_days](#input\_ec2\_log\_retention\_days) | The number of days to retain CloudWatch Logs for EC2 instances managed by the CloudWatch agent (Buildkite agents, system logs, etc). | `number` | `7` | no |
 | <a name="input_ecr_access_policy"></a> [ecr\_access\_policy](#input\_ecr\_access\_policy) | Docker image registry permissions for agents. 'none' = no access, 'readonly' = pull images only, 'poweruser' = pull/push images, 'full' = complete ECR access. The '-pullthrough' variants (e.g., 'readonly-pullthrough') add permissions to enable automatic caching of public Docker images, reducing pull times and bandwidth costs. | `string` | `"none"` | no |
+| <a name="input_ecr_pullthrough_repository_prefixes"></a> [ecr\_pullthrough\_repository\_prefixes](#input\_ecr\_pullthrough\_repository\_prefixes) | ECR repository namespaces (up to 254 characters each) for the agent role's pull-through cache permissions. An empty list keeps access to all repositories. Does not restrict AWS managed policies. | `list(string)` | `[]` | no |
 | <a name="input_enable_cost_allocation_tags"></a> [enable\_cost\_allocation\_tags](#input\_enable\_cost\_allocation\_tags) | Enables AWS Cost Allocation tags for all resources in the stack. See https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html. | `bool` | `false` | no |
 | <a name="input_enable_detailed_monitoring"></a> [enable\_detailed\_monitoring](#input\_enable\_detailed\_monitoring) | Enable detailed EC2 monitoring. | `bool` | `false` | no |
 | <a name="input_enable_docker_experimental"></a> [enable\_docker\_experimental](#input\_enable\_docker\_experimental) | Enables Docker experimental features. | `bool` | `false` | no |

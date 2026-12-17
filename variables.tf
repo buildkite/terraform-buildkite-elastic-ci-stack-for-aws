@@ -881,6 +881,22 @@ variable "ecr_access_policy" {
   }
 }
 
+variable "ecr_pullthrough_repository_prefixes" {
+  description = "ECR repository namespaces (up to 254 characters each) for the agent role's pull-through cache permissions. An empty list keeps access to all repositories. Does not restrict AWS managed policies."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    # Reserve room for a slash and at least one character in a 256-character ECR repository name.
+    condition = alltrue([
+      for prefix in var.ecr_pullthrough_repository_prefixes :
+      can(regex("^[a-z0-9]+(([./]|__?|-+)[a-z0-9]+)*$", prefix)) ? length(prefix) <= 254 : false
+    ])
+    error_message = "Use ECR repository prefixes of 1 to 254 characters, such as docker-hub or public/ghcr, without wildcards or trailing slashes."
+  }
+}
+
 # =============================================================================
 # PLUGIN CONFIGURATION
 # =============================================================================
