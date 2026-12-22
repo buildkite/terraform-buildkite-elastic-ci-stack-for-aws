@@ -50,25 +50,27 @@ The current release is ![](https://img.shields.io/github/release/buildkite/terra
 
 ### Upgrading the module
 
-Run `terraform plan`. If Terraform keeps the existing Auto Scaling group (ASG), apply the upgrade as usual. The group keeps its name.
+Upgrade as usual unless `terraform plan` shows the Auto Scaling group (ASG) will be replaced.
 
-If the plan replaces the ASG and you need running jobs to finish, upgrade the existing group first. On Linux with the default bootstrap script, apply the upgrade with `buildkite_agent_enable_graceful_shutdown = true`, then apply the change that replaces the ASG. The old group can't drain if you replace it in the same apply that first installs the new shutdown logic.
+To avoid interrupting jobs on Linux with the default bootstrap script, upgrade with `buildkite_agent_enable_graceful_shutdown = true` first. Replace the ASG in a separate apply.
 
-If you supply `stop_buildkite_agents_role_arn`, update the role before upgrading. Allow `autoscaling:SuspendProcesses` and `autoscaling:UpdateAutoScalingGroup` on both the original `<stack>-<id>-asg` and generated `<stack>-<id>-asg-*` groups. Allow the role to send SSM commands to instances in both. The role also needs `autoscaling:DescribeAutoScalingGroups` and `ssm:ListCommandInvocations` on `*` to verify delivery.
+If you set `stop_buildkite_agents_role_arn`, check that the role has the [permissions listed in `iam.tf`](iam.tf#L337-L402) before upgrading.
 
 ### Replacing the Auto Scaling group
 
-Terraform creates the new group before deleting the old one, so allow capacity for both during replacement. Use the `auto_scaling_group_name` output instead of constructing the name.
+Terraform creates the new group before deleting the old one, so allow capacity for both. Use `auto_scaling_group_name` to get the new name.
 
-On Linux with the default bootstrap script and graceful shutdown enabled, the stop Lambda suspends launches and automatic termination on the old group and sets its capacity limits to zero. It checks that AWS Systems Manager (SSM) ran the stop command on each remaining instance. Each instance terminates itself when its agent finishes its jobs. Terraform waits up to 60 minutes for the group to empty.
+On Linux with the default bootstrap script and graceful shutdown enabled, agents in the old group finish their jobs before their instances shut down. Terraform waits up to 60 minutes.
 
-Changing `stack_name`, replacing `random_id.stack_suffix`, or destroying the stack also removes the stop Lambda. These operations don't drain the old group. Move work to another stack and let running jobs finish first.
+Stop sending jobs to the group and let running jobs finish before changing `stack_name`, replacing `random_id.stack_suffix`, or destroying the stack. These operations skip graceful shutdown.
 
-Before changing `instance_operating_system` between Linux and Windows or switching between the default Linux bootstrap and `custom_user_data`, stop sending jobs to the group and let running jobs finish. Replace the group as part of the switch before resuming work. Updating the launch template alone leaves existing instances on the previous OS or bootstrap, but the stop Lambda uses the new configuration for the whole group.
+Do the same when switching between Linux and Windows or between the default Linux bootstrap and `custom_user_data`. Replace the group before sending it jobs again. Changing the launch template alone leaves existing instances on the old configuration.
 
-If the Lambda can't confirm delivery within a minute, check the SSM command ID and instance IDs in the error. Restore SSM connectivity or fix the agent service, then run `terraform apply` again without `-replace`. Terraform retries the failed invocation before deleting the old group. Agents already stopping continue their jobs.
+#### If replacement fails
 
-If the apply times out, check the old group's agents and SSM command results. Instances that missed the signal can keep running and incur charges. Once no jobs are running there, resume the `Terminate` process on the old group if needed and retry the apply.
+If the stop Lambda can't confirm delivery, use the command and instance IDs in the error to check AWS Systems Manager (SSM). Fix SSM connectivity or the agent service, then rerun `terraform apply` without `-replace`.
+
+If Terraform times out, check the old group's agents and SSM results. Instances can keep running and incur charges. Once all jobs finish, resume `Terminate` on the old group if needed and retry the apply.
 
 ### Using an existing VPC
 
