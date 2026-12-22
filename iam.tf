@@ -341,22 +341,6 @@ resource "aws_iam_role_policy_attachment" "stop_buildkite_agents_basic" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-resource "aws_iam_role_policy" "stop_buildkite_agents_describe_asg" {
-  count = local.use_custom_stop_buildkite_agents_role ? 0 : (local.enable_graceful_shutdown ? 1 : 0)
-
-  name = "describe-asgs"
-  role = aws_iam_role.stop_buildkite_agents[0].id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = "autoscaling:DescribeAutoScalingGroups"
-      Resource = "*"
-    }]
-  })
-}
-
 resource "aws_iam_role_policy" "stop_buildkite_agents_modify_asg" {
   count = local.use_custom_stop_buildkite_agents_role ? 0 : (local.enable_graceful_shutdown ? 1 : 0)
 
@@ -368,7 +352,7 @@ resource "aws_iam_role_policy" "stop_buildkite_agents_modify_asg" {
     Statement = [{
       Effect   = "Allow"
       Action   = "autoscaling:UpdateAutoScalingGroup"
-      Resource = aws_autoscaling_group.agent_auto_scale_group.arn
+      Resource = [for name in local.shutdown_asg_names : "arn:${data.aws_partition.current.partition}:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${name}"]
     }]
   })
 }
@@ -402,8 +386,8 @@ resource "aws_iam_role_policy" "stop_buildkite_agents_ssm_instances" {
       Action   = "ssm:SendCommand"
       Resource = "arn:${data.aws_partition.current.partition}:ec2:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:instance/*"
       Condition = {
-        StringEquals = {
-          "aws:ResourceTag/aws:autoscaling:groupName" = aws_autoscaling_group.agent_auto_scale_group.name
+        StringLike = {
+          "aws:ResourceTag/aws:autoscaling:groupName" = local.shutdown_asg_names
         }
       }
     }]

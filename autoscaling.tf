@@ -199,7 +199,7 @@ resource "aws_launch_template" "agent_launch_template" {
 }
 
 resource "aws_autoscaling_group" "agent_auto_scale_group" {
-  name = "${local.stack_name_full}-asg"
+  name_prefix = local.asg_name_prefix
   vpc_zone_identifier = local.create_vpc ? [
     aws_subnet.subnet0[0].id,
     aws_subnet.subnet1[0].id
@@ -256,7 +256,10 @@ resource "aws_autoscaling_group" "agent_auto_scale_group" {
   }
 
   lifecycle {
-    ignore_changes = [suspended_processes]
+    # Keep fixed-name groups until a real replacement, then let both groups coexist.
+    create_before_destroy = true
+    ignore_changes        = [name_prefix, suspended_processes]
+    replace_triggered_by  = [random_id.stack_suffix]
   }
 }
 

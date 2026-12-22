@@ -95,6 +95,12 @@ resource "aws_lambda_function" "stop_buildkite_agents" {
   filename         = data.archive_file.stop_buildkite_agents[0].output_path
   source_code_hash = data.archive_file.stop_buildkite_agents[0].output_base64sha256
 
+  environment {
+    variables = {
+      CURRENT_ASG = aws_autoscaling_group.agent_auto_scale_group.name
+    }
+  }
+
   tags = local.common_tags
 }
 
@@ -109,6 +115,7 @@ data "archive_file" "stop_buildkite_agents" {
       import boto3
       import logging
       import json
+      import os
 
       logger = logging.getLogger()
       logger.setLevel(logging.INFO)
@@ -119,46 +126,25 @@ data "archive_file" "stop_buildkite_agents" {
       def handler(event, context):
           logger.info(f"Received event: {json.dumps(event)}")
 
-          try:
-              # For Terraform invocations, we trigger on "Update" events (ASG replacement)
-              request_type = event.get("RequestType", "Create")
+          if event["tf"]["action"] != "delete":
+              return
 
-              if request_type == "Update":
-                  # Use OldResourceProperties if available, otherwise use ResourceProperties
-                  props = event.get("OldResourceProperties", event.get("ResourceProperties", {}))
-                  autoscaling_group_name = props.get("AutoScalingGroupName")
+          # Disabling graceful shutdown and destroying the stack also delete the invocation.
+          old_group = event["AutoScalingGroupName"]
+          if old_group == os.environ["CURRENT_ASG"]:
+              return
 
-                  if not autoscaling_group_name:
-                      raise ValueError("AutoScalingGroupName is required")
-
-                  # Scale ASG down to zero, to allow Buildkite agents to terminate
-                  force_instance_termination(autoscaling_group_name)
-
-                  # Stop all Buildkite agents in the old ASG
-                  stop_bk_agents(autoscaling_group_name)
-
-                  return {'statusCode': 200, 'body': 'Success'}
-              else:
-                  # For Create and Delete events, just return success
-                  logger.info(f"Skipping for {request_type} event")
-                  return {'statusCode': 200, 'body': 'Success'}
-
-          except Exception as e:
-              logger.error(f"Error: {str(e)}")
-              raise
-
-      def force_instance_termination(autoscaling_group_name):
-          """Forces all EC2 instances to terminate in the specified Auto Scaling group by setting the desired capacity to zero."""
-          logger.info(f"Setting the desired capacity of {autoscaling_group_name} to zero")
           autoscaling_client.update_auto_scaling_group(
-              AutoScalingGroupName=autoscaling_group_name,
+              AutoScalingGroupName=old_group,
               MinSize=0,
               DesiredCapacity=0
           )
+          stop_bk_agents(old_group)
 
       def stop_bk_agents(autoscaling_group_name):
           """Gracefully terminates Buildkite agents running in the given Auto Scaling Group."""
           stack_name = autoscaling_group_name.split("-asg")[0]
+          commands = ["sudo kill -s SIGTERM $(/bin/pidof buildkite-agent)"]
 
           logger.info(f"Stopping BK agents in {stack_name}")
           response = ssm_client.send_command(
@@ -170,9 +156,8 @@ data "archive_file" "stop_buildkite_agents" {
               ],
               DocumentName="AWS-RunShellScript",
               Comment=f"Stopping BK agents in {stack_name}",
-              Parameters={
-                  "commands": ["sudo kill -s SIGTERM $(/bin/pidof buildkite-agent)"]
-              }
+              MaxErrors="100%",
+              Parameters={"commands": commands}
           )
           logger.info(f"SSM command response: {response}")
     PYTHON
@@ -180,26 +165,29 @@ data "archive_file" "stop_buildkite_agents" {
   }
 }
 
-# Lambda invocation on ASG replacement
-# Note: Terraform doesn't have a direct equivalent to CloudFormation Custom Resources
-# that trigger on "Update" events. This is handled during terraform apply when the
-# ASG is replaced, using the lambda invocation.
+# A failed update loses the previous input. A failed delete keeps the old group for retry.
 resource "aws_lambda_invocation" "stop_buildkite_agents_on_replacement" {
   count = local.enable_graceful_shutdown ? 1 : 0
 
-  function_name = aws_lambda_function.stop_buildkite_agents[0].function_name
+  function_name   = aws_lambda_function.stop_buildkite_agents[0].function_name
+  lifecycle_scope = "CRUD"
+
+  triggers = {
+    asg = aws_autoscaling_group.agent_auto_scale_group.name
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   input = jsonencode({
-    RequestType = "Update"
-    OldResourceProperties = {
-      AutoScalingGroupName = aws_autoscaling_group.agent_auto_scale_group.name
-    }
+    AutoScalingGroupName = aws_autoscaling_group.agent_auto_scale_group.name
+    ManagedLinux         = local.managed_linux
   })
 
-  # This will trigger when the ASG is replaced
-  lifecycle {
-    replace_triggered_by = [
-      aws_autoscaling_group.agent_auto_scale_group.name
-    ]
-  }
+  depends_on = [
+    aws_iam_role_policy.stop_buildkite_agents_modify_asg,
+    aws_iam_role_policy.stop_buildkite_agents_ssm_document,
+    aws_iam_role_policy.stop_buildkite_agents_ssm_instances,
+  ]
 }

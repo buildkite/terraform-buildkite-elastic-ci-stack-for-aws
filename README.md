@@ -48,6 +48,14 @@ module "buildkite_stack" {
 
 The current release is ![](https://img.shields.io/github/release/buildkite/terraform-buildkite-elastic-ci-stack-for-aws.svg). See [Releases](https://github.com/buildkite/terraform-buildkite-elastic-ci-stack-for-aws/releases) for older releases.
 
+### Replacing the Auto Scaling group
+
+Existing Auto Scaling groups (ASGs) keep their names until Terraform needs to replace them. Terraform creates the new group before deleting the old one, so allow capacity for both during replacement. Use the `auto_scaling_group_name` output instead of constructing the name.
+
+If the stop Lambda fails, fix the error and run `terraform apply` again without `-replace`. Terraform retries the failed invocation before deleting the old group.
+
+If you supply `stop_buildkite_agents_role_arn`, allow `autoscaling:UpdateAutoScalingGroup` on both the original `<stack>-<id>-asg` and generated `<stack>-<id>-asg-*` groups. Allow the role to send SSM commands to instances in both.
+
 ### Using an existing VPC
 
 Set `vpc_id` and at least two `subnets` to launch agents into an existing VPC. If that VPC is created in the same Terraform run, also set `create_vpc = false`. Its ID isn't known until apply, so the module can't otherwise tell whether to create a VPC of its own:
@@ -314,7 +322,6 @@ No modules.
 | [aws_iam_role_policy.buildkite_agent_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.ecr_pullthrough_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.scaler_lambda_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
-| [aws_iam_role_policy.stop_buildkite_agents_describe_asg](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.stop_buildkite_agents_modify_asg](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.stop_buildkite_agents_ssm_document](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.stop_buildkite_agents_ssm_instances](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |

@@ -135,6 +135,7 @@ locals {
   token_kms_key_is_arn     = startswith(var.buildkite_agent_token_parameter_store_kms_key, "arn:")
   create_token_parameter   = var.buildkite_agent_token_parameter_store_path == ""
   enable_graceful_shutdown = var.buildkite_agent_enable_graceful_shutdown
+  managed_linux            = !local.is_windows && var.custom_user_data == ""
 
   # KMS key settings for pipeline signature verification
   use_existing_signing_key = var.pipeline_signing_kms_key_id != ""
@@ -170,6 +171,10 @@ locals {
 
   # Stack naming and tagging
   stack_name_full = "${var.stack_name}-${random_id.stack_suffix.hex}"
+  asg_name_prefix = "${local.stack_name_full}-asg-"
+
+  # The first replacement after upgrading drains the former fixed-name group.
+  shutdown_asg_names = ["${local.stack_name_full}-asg", "${local.asg_name_prefix}*"]
 
   # aws_iam_role.name_prefix must be <= 38 chars because the AWS provider appends
   # a generated suffix and IAM role names must be <= 64 chars.
