@@ -76,6 +76,8 @@ resource "aws_lambda_invocation" "suspend_az_rebalance" {
       aws_autoscaling_group.agent_auto_scale_group.name
     ]
   }
+
+  depends_on = [aws_iam_role_policy.asg_process_suspender]
 }
 
 # Stops all Buildkite agents gracefully during ASG updates/replacements
