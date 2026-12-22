@@ -247,12 +247,19 @@ resource "aws_autoscaling_group" "agent_auto_scale_group" {
   ]
 
   dynamic "tag" {
-    for_each = local.common_tags
+    # The provider only saves the longer delete timeout on an actual ASG update.
+    for_each = merge(local.common_tags, local.enable_graceful_shutdown && local.managed_linux ? {
+      BuildkiteGracefulShutdown = "true"
+    } : {})
     content {
       key                 = tag.key
       value               = tag.value
       propagate_at_launch = false
     }
+  }
+
+  timeouts {
+    delete = local.enable_graceful_shutdown && local.managed_linux ? "60m" : null
   }
 
   lifecycle {

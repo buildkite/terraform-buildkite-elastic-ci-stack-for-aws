@@ -52,6 +52,35 @@ run "shutdown_tracks_group_without_requesting_a_drain_on_create" {
 
   assert {
     condition = (
+      aws_autoscaling_group.agent_auto_scale_group.timeouts.delete == "60m" &&
+      anytrue([for tag in aws_autoscaling_group.agent_auto_scale_group.tag :
+        tag.key == "BuildkiteGracefulShutdown" && tag.value == "true" && !tag.propagate_at_launch
+      ])
+    )
+    error_message = "Existing groups need an in-place tag update to persist the longer delete timeout."
+  }
+
+  assert {
+    condition = (
+      toset(jsondecode(aws_iam_role_policy.stop_buildkite_agents_modify_asg[0].policy).Statement[0].Action) == toset([
+        "autoscaling:SuspendProcesses", "autoscaling:UpdateAutoScalingGroup"
+      ])
+    )
+    error_message = "The stop Lambda must be able to suspend termination while Terraform waits for agents to exit."
+  }
+
+  assert {
+    condition = (
+      toset(jsondecode(aws_iam_role_policy.stop_buildkite_agents_modify_asg[0].policy).Statement[1].Action) == toset([
+        "autoscaling:DescribeAutoScalingGroups", "ssm:ListCommandInvocations"
+      ]) &&
+      jsondecode(aws_iam_role_policy.stop_buildkite_agents_modify_asg[0].policy).Statement[1].Resource == "*"
+    )
+    error_message = "Only the reads needed to check group membership and SSM delivery should have wildcard access."
+  }
+
+  assert {
+    condition = (
       toset(jsondecode(aws_iam_role_policy.stop_buildkite_agents_modify_asg[0].policy).Statement[0].Resource) == toset([
         "arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:*:autoScalingGroupName/ci-01234567-asg",
         "arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:*:autoScalingGroupName/ci-01234567-asg-*",
@@ -59,5 +88,23 @@ run "shutdown_tracks_group_without_requesting_a_drain_on_create" {
       toset(jsondecode(aws_iam_role_policy.stop_buildkite_agents_ssm_instances[0].policy).Statement[0].Condition.StringLike["aws:ResourceTag/aws:autoscaling:groupName"]) == toset(["ci-01234567-asg", "ci-01234567-asg-*"])
     )
     error_message = "The stop role must target this stack's original and generated groups only."
+  }
+}
+
+run "custom_bootstrap_does_not_wait_for_stack_ami_shutdown" {
+  command = plan
+
+  variables {
+    buildkite_agent_token                    = "test-token"
+    buildkite_agent_enable_graceful_shutdown = true
+    custom_user_data                         = "#!/bin/bash\nexit 0"
+  }
+
+  assert {
+    condition = (
+      !jsondecode(aws_lambda_invocation.stop_buildkite_agents_on_replacement[0].input).ManagedLinux &&
+      aws_autoscaling_group.agent_auto_scale_group.timeouts.delete == null
+    )
+    error_message = "Custom bootstrap scripts need not install the stack's agent service or termination script."
   }
 }

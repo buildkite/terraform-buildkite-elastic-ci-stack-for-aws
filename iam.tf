@@ -349,11 +349,18 @@ resource "aws_iam_role_policy" "stop_buildkite_agents_modify_asg" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = "autoscaling:UpdateAutoScalingGroup"
-      Resource = [for name in local.shutdown_asg_names : "arn:${data.aws_partition.current.partition}:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${name}"]
-    }]
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["autoscaling:UpdateAutoScalingGroup", "autoscaling:SuspendProcesses"]
+        Resource = [for name in local.shutdown_asg_names : "arn:${data.aws_partition.current.partition}:autoscaling:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${name}"]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["autoscaling:DescribeAutoScalingGroups", "ssm:ListCommandInvocations"]
+        Resource = "*"
+      }
+    ]
   })
 }
 

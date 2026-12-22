@@ -48,13 +48,27 @@ module "buildkite_stack" {
 
 The current release is ![](https://img.shields.io/github/release/buildkite/terraform-buildkite-elastic-ci-stack-for-aws.svg). See [Releases](https://github.com/buildkite/terraform-buildkite-elastic-ci-stack-for-aws/releases) for older releases.
 
+### Upgrading the module
+
+Run `terraform plan`. If Terraform keeps the existing Auto Scaling group (ASG), apply the upgrade as usual. The group keeps its name.
+
+If the plan replaces the ASG and you need running jobs to finish, upgrade the existing group first. On Linux with the default bootstrap script, apply the upgrade with `buildkite_agent_enable_graceful_shutdown = true`, then apply the change that replaces the ASG. The old group can't drain if you replace it in the same apply that first installs the new shutdown logic.
+
+If you supply `stop_buildkite_agents_role_arn`, update the role before upgrading. Allow `autoscaling:SuspendProcesses` and `autoscaling:UpdateAutoScalingGroup` on both the original `<stack>-<id>-asg` and generated `<stack>-<id>-asg-*` groups. Allow the role to send SSM commands to instances in both. The role also needs `autoscaling:DescribeAutoScalingGroups` and `ssm:ListCommandInvocations` on `*` to verify delivery.
+
 ### Replacing the Auto Scaling group
 
-Existing Auto Scaling groups (ASGs) keep their names until Terraform needs to replace them. Terraform creates the new group before deleting the old one, so allow capacity for both during replacement. Use the `auto_scaling_group_name` output instead of constructing the name.
+Terraform creates the new group before deleting the old one, so allow capacity for both during replacement. Use the `auto_scaling_group_name` output instead of constructing the name.
 
-If the stop Lambda fails, fix the error and run `terraform apply` again without `-replace`. Terraform retries the failed invocation before deleting the old group.
+On Linux with the default bootstrap script and graceful shutdown enabled, the stop Lambda suspends launches and automatic termination on the old group and sets its capacity limits to zero. It checks that AWS Systems Manager (SSM) ran the stop command on each remaining instance. Each instance terminates itself when its agent finishes its jobs. Terraform waits up to 60 minutes for the group to empty.
 
-If you supply `stop_buildkite_agents_role_arn`, allow `autoscaling:UpdateAutoScalingGroup` on both the original `<stack>-<id>-asg` and generated `<stack>-<id>-asg-*` groups. Allow the role to send SSM commands to instances in both.
+Changing `stack_name`, replacing `random_id.stack_suffix`, or destroying the stack also removes the stop Lambda. These operations don't drain the old group. Move work to another stack and let running jobs finish first.
+
+Before changing `instance_operating_system` between Linux and Windows or switching between the default Linux bootstrap and `custom_user_data`, stop sending jobs to the group and let running jobs finish. Replace the group as part of the switch before resuming work. Updating the launch template alone leaves existing instances on the previous OS or bootstrap, but the stop Lambda uses the new configuration for the whole group.
+
+If the Lambda can't confirm delivery within a minute, check the SSM command ID and instance IDs in the error. Restore SSM connectivity or fix the agent service, then run `terraform apply` again without `-replace`. Terraform retries the failed invocation before deleting the old group. Agents already stopping continue their jobs.
+
+If the apply times out, check the old group's agents and SSM command results. Instances that missed the signal can keep running and incur charges. Once no jobs are running there, resume the `Terminate` process on the old group if needed and retry the apply.
 
 ### Using an existing VPC
 
@@ -396,7 +410,7 @@ No modules.
 | <a name="input_buildkite_agent_cancel_signal_timeout"></a> [buildkite\_agent\_cancel\_signal\_timeout](#input\_buildkite\_agent\_cancel\_signal\_timeout) | How long a canceled or timed out job's process has to handle the cancel signal before the Buildkite Agent sends SIGKILL. Accepts duration strings such as '30s' and '1m30s'. | `string` | `"10s"` | no |
 | <a name="input_buildkite_agent_disconnect_after_uptime"></a> [buildkite\_agent\_disconnect\_after\_uptime](#input\_buildkite\_agent\_disconnect\_after\_uptime) | The maximum uptime in seconds before the Buildkite agent stops accepting new jobs and shuts down after any running jobs complete. Set to 0 to disable uptime-based termination. This helps regularly cycle out machines and prevent resource accumulation issues. | `number` | `0` | no |
 | <a name="input_buildkite_agent_enable_git_mirrors"></a> [buildkite\_agent\_enable\_git\_mirrors](#input\_buildkite\_agent\_enable\_git\_mirrors) | Enables Git mirrors in the agent. | `bool` | `false` | no |
-| <a name="input_buildkite_agent_enable_graceful_shutdown"></a> [buildkite\_agent\_enable\_graceful\_shutdown](#input\_buildkite\_agent\_enable\_graceful\_shutdown) | Set to true to enable graceful shutdown of Buildkite agents when the ASG is updated with replacement. This allows ASGs to be removed in a timely manner during an in-place update of the Elastic CI Stack for AWS, and allows remaining Buildkite agents to finish jobs without interruptions. | `bool` | `false` | no |
+| <a name="input_buildkite_agent_enable_graceful_shutdown"></a> [buildkite\_agent\_enable\_graceful\_shutdown](#input\_buildkite\_agent\_enable\_graceful\_shutdown) | Signal agents to stop when replacing the Auto Scaling group within the same stack. On Linux with the default bootstrap script, wait up to 60 minutes for instances to terminate themselves. Drain jobs manually before switching between Linux and Windows, changing bootstrap modes, renaming the stack, replacing its random suffix, or destroying the stack. | `bool` | `false` | no |
 | <a name="input_buildkite_agent_experiments"></a> [buildkite\_agent\_experiments](#input\_buildkite\_agent\_experiments) | Optional - Agent experiments to enable, comma delimited. See https://github.com/buildkite/agent/blob/-/EXPERIMENTS.md. | `string` | `""` | no |
 | <a name="input_buildkite_agent_opentelemetry_tracing"></a> [buildkite\_agent\_opentelemetry\_tracing](#input\_buildkite\_agent\_opentelemetry\_tracing) | Enable OpenTelemetry tracing for the Buildkite Agent. Configure the OTLP exporter, such as OTEL\_EXPORTER\_OTLP\_ENDPOINT, through agent\_env\_file\_url. See https://buildkite.com/docs/agent/self-hosted/monitoring-and-observability/tracing. | `bool` | `false` | no |
 | <a name="input_buildkite_agent_release"></a> [buildkite\_agent\_release](#input\_buildkite\_agent\_release) | Buildkite Agent v4 release channel to install. 'stable' = production-ready (recommended), 'beta' = pre-release with latest features, 'edge' = bleeding-edge development builds. Use 'stable' unless specific new features are required. | `string` | `"stable"` | no |

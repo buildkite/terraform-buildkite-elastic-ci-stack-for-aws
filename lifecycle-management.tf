@@ -116,6 +116,7 @@ data "archive_file" "stop_buildkite_agents" {
       import logging
       import json
       import os
+      import time
 
       logger = logging.getLogger()
       logger.setLevel(logging.INFO)
@@ -134,19 +135,69 @@ data "archive_file" "stop_buildkite_agents" {
           if old_group == os.environ["CURRENT_ASG"]:
               return
 
+          if not describe_group(old_group):
+              logger.info(f"Group {old_group} is already gone")
+              return
+
+          managed_linux = event["ManagedLinux"]
+          if managed_linux:
+              # Block scale-out from in-flight scaler runs and scale-in when Terraform
+              # clears protection. The AMI can still terminate instances on agent exit.
+              autoscaling_client.suspend_processes(
+                  AutoScalingGroupName=old_group, ScalingProcesses=["Launch", "Terminate"]
+              )
+
           autoscaling_client.update_auto_scaling_group(
               AutoScalingGroupName=old_group,
               MinSize=0,
+              MaxSize=0,
               DesiredCapacity=0
           )
-          stop_bk_agents(old_group)
+          command_id = stop_bk_agents(old_group, managed_linux)
+          if managed_linux:
+              verify_shutdown(old_group, command_id, context)
 
-      def stop_bk_agents(autoscaling_group_name):
+      def describe_group(name):
+          groups = autoscaling_client.describe_auto_scaling_groups(AutoScalingGroupNames=[name])["AutoScalingGroups"]
+          return groups[0] if groups else None
+
+      def verify_shutdown(name, command_id, context):
+          # Tag targeting can report success even when SSM missed an instance.
+          # Wait for the stop requests, not the jobs. Terraform waits for instance exit.
+          paginator = ssm_client.get_paginator("list_command_invocations")
+          while True:
+              successful = {
+                  result["InstanceId"]
+                  for page in paginator.paginate(CommandId=command_id)
+                  for result in page["CommandInvocations"]
+                  if result["Status"] == "Success"
+              }
+              group = describe_group(name)
+              if not group:
+                  return
+              remaining = {
+                  instance["InstanceId"] for instance in group["Instances"]
+                  if not instance["LifecycleState"].startswith("Terminating")
+              } - successful
+              if not remaining:
+                  return
+              if context.get_remaining_time_in_millis() < 5000:
+                  raise TimeoutError(f"SSM command {command_id} did not confirm shutdown for {sorted(remaining)} in {name}")
+              time.sleep(2)
+
+      def stop_bk_agents(autoscaling_group_name, managed_linux):
           """Gracefully terminates Buildkite agents running in the given Auto Scaling Group."""
-          stack_name = autoscaling_group_name.split("-asg")[0]
           commands = ["sudo kill -s SIGTERM $(/bin/pidof buildkite-agent)"]
+          if managed_linux:
+              # A retry must not signal an already draining agent or succeed before bootstrap.
+              commands = [
+                  "case $(systemctl show -p ActiveState --value buildkite-agent) in",
+                  "  deactivating) test -f /tmp/buildkite-agent-termination-marker ;;",
+                  "  active) touch /tmp/buildkite-agent-termination-marker && systemctl stop --no-block buildkite-agent ;;",
+                  "  *) exit 1 ;;",
+                  "esac"
+              ]
 
-          logger.info(f"Stopping BK agents in {stack_name}")
           response = ssm_client.send_command(
               Targets=[
                   {
@@ -155,11 +206,13 @@ data "archive_file" "stop_buildkite_agents" {
                   }
               ],
               DocumentName="AWS-RunShellScript",
-              Comment=f"Stopping BK agents in {stack_name}",
+              Comment=f"Stopping BK agents in {autoscaling_group_name}",
               MaxErrors="100%",
               Parameters={"commands": commands}
           )
-          logger.info(f"SSM command response: {response}")
+          command_id = response["Command"]["CommandId"]
+          logger.info(f"Sent SSM command {command_id} to {autoscaling_group_name}")
+          return command_id
     PYTHON
     filename = "index.py"
   }

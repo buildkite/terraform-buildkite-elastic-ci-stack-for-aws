@@ -143,7 +143,7 @@ variable "buildkite_agent_disconnect_after_uptime" {
 }
 
 variable "buildkite_agent_enable_graceful_shutdown" {
-  description = "Set to true to enable graceful shutdown of Buildkite agents when the ASG is updated with replacement. This allows ASGs to be removed in a timely manner during an in-place update of the Elastic CI Stack for AWS, and allows remaining Buildkite agents to finish jobs without interruptions."
+  description = "Signal agents to stop when replacing the Auto Scaling group within the same stack. On Linux with the default bootstrap script, wait up to 60 minutes for instances to terminate themselves. Drain jobs manually before switching between Linux and Windows, changing bootstrap modes, renaming the stack, replacing its random suffix, or destroying the stack."
   type        = bool
   default     = false
 }
